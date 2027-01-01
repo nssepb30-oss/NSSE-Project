@@ -1,0 +1,370 @@
+{
+  "entities": {
+    "Admin": {
+      "title": "Admin",
+      "description": "Google-authenticated administrator grant record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "SchoolSettings": {
+      "title": "SchoolSettings",
+      "description": "Singleton school configuration, branding, grading criteria, and result card template settings.",
+      "type": "object",
+      "properties": {
+        "schoolName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "address": { "type": "string", "maxLength": 240 },
+        "phone": { "type": "string", "maxLength": 60 },
+        "email": { "type": "string", "maxLength": 160 },
+        "academicSession": { "type": "string", "maxLength": 40 },
+        "principalName": { "type": "string", "maxLength": 120 },
+        "resultTemplate": { "type": "string", "enum": ["classic", "modern", "prestige"] },
+        "primaryColor": { "type": "string", "maxLength": 20 },
+        "showPosition": { "type": "boolean" },
+        "passingPercentage": { "type": "number" },
+        "grades": { "type": "array" },
+        "schoolLogoAssetId": { "type": "string", "maxLength": 128 },
+        "principalSignatureAssetId": { "type": "string", "maxLength": 128 },
+        "campusBannerAssetId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["schoolName", "academicSession", "resultTemplate", "primaryColor", "showPosition", "passingPercentage", "grades", "updatedAt"]
+    },
+    "MediaAsset": {
+      "title": "MediaAsset",
+      "description": "Compressed base64 image assets for students, staff, logo, signature, and campus banner.",
+      "type": "object",
+      "properties": {
+        "ownerType": { "type": "string", "enum": ["student", "staff", "school_logo", "signature", "campus_banner"] },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "mimeType": { "type": "string", "enum": ["image/jpeg", "image/jpg", "image/png"] },
+        "dataUrl": { "type": "string", "minLength": 10, "maxLength": 550000 },
+        "sizeBytes": { "type": "number" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["ownerType", "ownerId", "mimeType", "dataUrl", "sizeBytes", "updatedAt"]
+    },
+    "ErpUser": {
+      "title": "ErpUser",
+      "description": "Portal login account with scrypt password hash and role mapping.",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["admin", "teacher", "parent"] },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "linkedEntityId": { "type": "string", "maxLength": 128 },
+        "linkedStudentIds": { "type": "array" },
+        "passwordHash": { "type": "string", "minLength": 32, "maxLength": 256 },
+        "passwordSalt": { "type": "string", "minLength": 16, "maxLength": 128 },
+        "mustChangePassword": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "firebaseUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["username", "role", "displayName", "passwordHash", "passwordSalt", "mustChangePassword", "isActive", "createdAt", "updatedAt"]
+    },
+    "PasswordResetRequest": {
+      "title": "PasswordResetRequest",
+      "description": "Portal password reset requests submitted from the login screen.",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["admin", "teacher", "parent"] },
+        "contactInfo": { "type": "string", "maxLength": 120 },
+        "note": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["pending", "resolved", "dismissed"] },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "resolvedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["username", "role", "status", "createdAt"]
+    },
+    "ClassRecord": {
+      "title": "ClassRecord",
+      "description": "Academic class with sections, assigned subjects, and in-charge staff member.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "code": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "order": { "type": "number" },
+        "inChargeStaffId": { "type": "string", "maxLength": 128 },
+        "sections": { "type": "array" },
+        "subjects": { "type": "array" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["name", "code", "order", "sections", "subjects", "isActive", "createdAt", "updatedAt"]
+    },
+    "SubjectRecord": {
+      "title": "SubjectRecord",
+      "description": "Catalog subject definition with default marks and weightage.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "code": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "maxMarksDefault": { "type": "number" },
+        "passingMarksDefault": { "type": "number" },
+        "weightage": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["name", "code", "maxMarksDefault", "passingMarksDefault", "isActive", "createdAt"]
+    },
+    "StaffRecord": {
+      "title": "StaffRecord",
+      "description": "Faculty and staff directory record.",
+      "type": "object",
+      "properties": {
+        "staffIdCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "employeeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "fatherName": { "type": "string", "maxLength": 120 },
+        "designation": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "qualification": { "type": "string", "maxLength": 120 },
+        "mobile": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 160 },
+        "address": { "type": "string", "maxLength": 240 },
+        "joiningDate": { "type": "string", "maxLength": 20 },
+        "assignedClassIds": { "type": "array" },
+        "assignedSections": { "type": "array" },
+        "assignedSubjects": { "type": "array" },
+        "employmentStatus": { "type": "string", "enum": ["active", "inactive", "on_leave", "resigned"] },
+        "photoAssetId": { "type": "string", "maxLength": 128 },
+        "userAccountId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["staffIdCode", "employeeName", "designation", "employmentStatus", "createdAt", "updatedAt"]
+    },
+    "StudentRecord": {
+      "title": "StudentRecord",
+      "description": "Student admission and academic profile.",
+      "type": "object",
+      "properties": {
+        "registrationNo": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "studentName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "fatherName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "classId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "className": { "type": "string", "maxLength": 80 },
+        "section": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "gender": { "type": "string", "enum": ["Male", "Female", "Other"] },
+        "admissionNo": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "dateOfBirth": { "type": "string", "maxLength": 20 },
+        "admissionDate": { "type": "string", "maxLength": 20 },
+        "bFormNumber": { "type": "string", "maxLength": 40 },
+        "parentMobile": { "type": "string", "maxLength": 30 },
+        "address": { "type": "string", "maxLength": 240 },
+        "photoAssetId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "inactive", "graduated", "archived", "transferred"] },
+        "parentUserId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["registrationNo", "studentName", "fatherName", "classId", "section", "gender", "admissionNo", "status", "createdAt", "updatedAt"]
+    },
+    "StudentAttendance": {
+      "title": "StudentAttendance",
+      "description": "Daily student attendance entry keyed by date_studentId.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "minLength": 10, "maxLength": 12 },
+        "month": { "type": "string", "minLength": 7, "maxLength": 8 },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "registrationNo": { "type": "string", "maxLength": 50 },
+        "classId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "section": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["present", "absent", "leave", "late"] },
+        "remarks": { "type": "string", "maxLength": 240 },
+        "markedBy": { "type": "string", "maxLength": 120 },
+        "isLocked": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["date", "month", "studentId", "classId", "section", "status", "isLocked", "createdAt", "updatedAt"]
+    },
+    "StaffAttendance": {
+      "title": "StaffAttendance",
+      "description": "Daily staff attendance entry keyed by date_staffId.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "minLength": 10, "maxLength": 12 },
+        "month": { "type": "string", "minLength": 7, "maxLength": 8 },
+        "staffId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "employeeName": { "type": "string", "maxLength": 120 },
+        "staffIdCode": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["present", "absent", "leave", "late"] },
+        "remarks": { "type": "string", "maxLength": 240 },
+        "markedBy": { "type": "string", "maxLength": 120 },
+        "isLocked": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["date", "month", "staffId", "status", "isLocked", "createdAt", "updatedAt"]
+    },
+    "Examination": {
+      "title": "Examination",
+      "description": "Examination schedule and marks configuration.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "type": { "type": "string", "maxLength": 60 },
+        "examDate": { "type": "string", "maxLength": 20 },
+        "session": { "type": "string", "maxLength": 40 },
+        "classIds": { "type": "array" },
+        "sections": { "type": "array" },
+        "subjects": { "type": "array" },
+        "maxMarks": { "type": "number" },
+        "passingMarks": { "type": "number" },
+        "status": { "type": "string", "enum": ["draft", "open", "submitted", "approved", "locked"] },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["name", "type", "session", "classIds", "subjects", "maxMarks", "passingMarks", "status", "createdAt", "updatedAt"]
+    },
+    "MarkRecord": {
+      "title": "MarkRecord",
+      "description": "Student subject mark record for an examination.",
+      "type": "object",
+      "properties": {
+        "examId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "registrationNo": { "type": "string", "maxLength": 50 },
+        "classId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "section": { "type": "string", "maxLength": 40 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "maxMarks": { "type": "number" },
+        "passingMarks": { "type": "number" },
+        "obtainedMarks": { "type": "number" },
+        "isAbsent": { "type": "boolean" },
+        "remarks": { "type": "string", "maxLength": 240 },
+        "enteredBy": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["draft", "submitted", "approved", "locked"] },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["examId", "studentId", "classId", "subject", "maxMarks", "passingMarks", "obtainedMarks", "isAbsent", "status", "createdAt", "updatedAt"]
+    },
+    "ResultRemark": {
+      "title": "ResultRemark",
+      "description": "Editable teacher remarks for student result cards.",
+      "type": "object",
+      "properties": {
+        "examId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "teacherRemarks": { "type": "string", "maxLength": 500 },
+        "inChargeName": { "type": "string", "maxLength": 120 },
+        "updatedBy": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["examId", "studentId", "teacherRemarks", "updatedAt"]
+    },
+    "DiaryEntry": {
+      "title": "DiaryEntry",
+      "description": "Daily homework, classwork, and student diary announcement.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "minLength": 10, "maxLength": 12 },
+        "classId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "className": { "type": "string", "maxLength": 80 },
+        "section": { "type": "string", "maxLength": 40 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "teacherId": { "type": "string", "maxLength": 128 },
+        "teacherName": { "type": "string", "maxLength": 120 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "homeworkDetails": { "type": "string", "maxLength": 2000 },
+        "classworkDetails": { "type": "string", "maxLength": 2000 },
+        "instructions": { "type": "string", "maxLength": 1000 },
+        "testAnnouncement": { "type": "string", "maxLength": 500 },
+        "submissionDate": { "type": "string", "maxLength": 20 },
+        "teacherRemarks": { "type": "string", "maxLength": 500 },
+        "attachmentName": { "type": "string", "maxLength": 160 },
+        "attachmentData": { "type": "string", "maxLength": 500000 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["date", "classId", "subject", "title", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "School notice board announcement.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "enum": ["Holiday", "General", "Examination", "Parent Meeting", "Event", "Emergency"] },
+        "body": { "type": "string", "minLength": 1, "maxLength": 3000 },
+        "audience": { "type": "string", "enum": ["all", "teachers", "parents", "class"] },
+        "targetClassId": { "type": "string", "maxLength": 128 },
+        "targetDate": { "type": "string", "maxLength": 20 },
+        "isPinned": { "type": "boolean" },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "authorRole": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["title", "category", "body", "audience", "isPinned", "createdAt", "updatedAt"]
+    },
+    "TimetableSlot": {
+      "title": "TimetableSlot",
+      "description": "Weekly class timetable period assignment.",
+      "type": "object",
+      "properties": {
+        "classId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "className": { "type": "string", "maxLength": 80 },
+        "section": { "type": "string", "maxLength": 40 },
+        "dayOfWeek": { "type": "string", "enum": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] },
+        "periodNumber": { "type": "number" },
+        "startTime": { "type": "string", "maxLength": 16 },
+        "endTime": { "type": "string", "maxLength": 16 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "staffId": { "type": "string", "maxLength": 128 },
+        "staffName": { "type": "string", "maxLength": 120 },
+        "room": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["classId", "dayOfWeek", "periodNumber", "subject", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable school ERP activity audit log.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "module": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "severity": { "type": "string", "enum": ["info", "warning", "error"] },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorRole": { "type": "string", "maxLength": 40 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["action", "module", "severity", "actorName", "actorRole", "details", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": { "schema": "Admin", "description": "Admin UID grants." },
+    "/settings/{settingId}": { "schema": "SchoolSettings", "description": "School singleton configuration." },
+    "/media_assets/{assetId}": { "schema": "MediaAsset", "description": "Uploaded images and campus banners." },
+    "/erp_users/{userId}": { "schema": "ErpUser", "description": "ERP portal accounts." },
+    "/password_reset_requests/{reqId}": { "schema": "PasswordResetRequest", "description": "Reset request queue." },
+    "/classes/{classId}": { "schema": "ClassRecord", "description": "Classes and sections." },
+    "/subjects/{subjectId}": { "schema": "SubjectRecord", "description": "Subject catalog." },
+    "/staff/{staffId}": { "schema": "StaffRecord", "description": "Faculty directory." },
+    "/students/{studentId}": { "schema": "StudentRecord", "description": "Student records." },
+    "/student_attendance/{recordId}": { "schema": "StudentAttendance", "description": "Daily student attendance." },
+    "/staff_attendance/{recordId}": { "schema": "StaffAttendance", "description": "Daily staff attendance." },
+    "/examinations/{examId}": { "schema": "Examination", "description": "Examinations configuration." },
+    "/marks/{markId}": { "schema": "MarkRecord", "description": "Student subject marks." },
+    "/result_remarks/{remarkId}": { "schema": "ResultRemark", "description": "Result card teacher remarks." },
+    "/diary_entries/{entryId}": { "schema": "DiaryEntry", "description": "Student diary and homework." },
+    "/announcements/{announcementId}": { "schema": "Announcement", "description": "School notices." },
+    "/timetables/{slotId}": { "schema": "TimetableSlot", "description": "Class timetable slots." },
+    "/audit_logs/{logId}": { "schema": "AuditLog", "description": "Immutable activity audit logs." }
+  }
+}

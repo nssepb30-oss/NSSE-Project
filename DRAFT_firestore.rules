@@ -1,0 +1,574 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Security Primitives ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdminEmail() {
+      return isVerified() && (
+        request.auth.token.email == 'nssepb30@gmail.com' ||
+        request.auth.token.email == 'nssepb@gmail.com'
+      );
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        isAdminEmail() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isErpMember() {
+      return isVerified() && request.auth.token.email != null;
+    }
+
+    function isStr(v, maxLen) {
+      return v is string && v.size() <= maxLen;
+    }
+
+    function isReqStr(v, minLen, maxLen) {
+      return v is string && v.size() >= minLen && v.size() <= maxLen;
+    }
+
+    function isOptStr(data, field, maxLen) {
+      return !(field in data) || isStr(data[field], maxLen);
+    }
+
+    function isBoundedList(v, maxLen) {
+      return v is list && v.size() <= maxLen;
+    }
+
+    // ---- Entity Validators ----
+    function isValidAdmin(d) {
+      return d.keys().hasAll(['uid', 'email', 'createdAt']) &&
+        d.keys().hasOnly(['uid', 'email', 'createdAt']) &&
+        isReqStr(d.uid, 1, 128) &&
+        d.uid == request.auth.uid &&
+        isReqStr(d.email, 3, 160) &&
+        isReqStr(d.createdAt, 1, 64);
+    }
+
+    function isValidSettings(d) {
+      return d.keys().hasAll([
+          'schoolName', 'academicSession', 'resultTemplate',
+          'primaryColor', 'showPosition', 'passingPercentage',
+          'grades', 'updatedAt'
+        ]) &&
+        d.keys().hasOnly([
+          'schoolName', 'address', 'phone', 'email', 'academicSession',
+          'principalName', 'resultTemplate', 'primaryColor', 'showPosition',
+          'passingPercentage', 'grades', 'schoolLogoAssetId',
+          'principalSignatureAssetId', 'campusBannerAssetId',
+          'updatedAt', 'updatedBy'
+        ]) &&
+        isReqStr(d.schoolName, 1, 160) &&
+        isOptStr(d, 'address', 240) &&
+        isOptStr(d, 'phone', 60) &&
+        isOptStr(d, 'email', 160) &&
+        isReqStr(d.academicSession, 1, 40) &&
+        isOptStr(d, 'principalName', 120) &&
+        d.resultTemplate in ['classic', 'modern', 'prestige'] &&
+        isReqStr(d.primaryColor, 4, 20) &&
+        d.showPosition is bool &&
+        d.passingPercentage is number && d.passingPercentage >= 0 && d.passingPercentage <= 100 &&
+        isBoundedList(d.grades, 15) &&
+        isOptStr(d, 'schoolLogoAssetId', 128) &&
+        isOptStr(d, 'principalSignatureAssetId', 128) &&
+        isOptStr(d, 'campusBannerAssetId', 128) &&
+        isReqStr(d.updatedAt, 1, 64) &&
+        isOptStr(d, 'updatedBy', 120);
+    }
+
+    function isValidMediaAsset(d) {
+      return d.keys().hasAll(['ownerType', 'ownerId', 'mimeType', 'dataUrl', 'sizeBytes', 'updatedAt']) &&
+        d.keys().hasOnly(['ownerType', 'ownerId', 'mimeType', 'dataUrl', 'sizeBytes', 'updatedAt']) &&
+        d.ownerType in ['student', 'staff', 'school_logo', 'signature', 'campus_banner'] &&
+        isReqStr(d.ownerId, 1, 128) &&
+        d.mimeType in ['image/jpeg', 'image/jpg', 'image/png'] &&
+        isReqStr(d.dataUrl, 10, 550000) &&
+        d.sizeBytes is number && d.sizeBytes > 0 && d.sizeBytes <= 550000 &&
+        isReqStr(d.updatedAt, 1, 64);
+    }
+
+    function isValidErpUser(d) {
+      return d.keys().hasAll([
+          'username', 'role', 'displayName', 'passwordHash',
+          'passwordSalt', 'mustChangePassword', 'isActive',
+          'createdAt', 'updatedAt'
+        ]) &&
+        d.keys().hasOnly([
+          'username', 'role', 'displayName', 'email', 'linkedEntityId',
+          'linkedStudentIds', 'passwordHash', 'passwordSalt',
+          'mustChangePassword', 'isActive', 'firebaseUid',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isReqStr(d.username, 2, 80) &&
+        d.role in ['admin', 'teacher', 'parent'] &&
+        isReqStr(d.displayName, 1, 120) &&
+        isOptStr(d, 'email', 160) &&
+        isOptStr(d, 'linkedEntityId', 128) &&
+        (!('linkedStudentIds' in d) || isBoundedList(d.linkedStudentIds, 20)) &&
+        isReqStr(d.passwordHash, 32, 256) &&
+        isReqStr(d.passwordSalt, 16, 128) &&
+        d.mustChangePassword is bool &&
+        d.isActive is bool &&
+        isOptStr(d, 'firebaseUid', 128) &&
+        isReqStr(d.createdAt, 1, 64) &&
+        isReqStr(d.updatedAt, 1, 64);
+    }
+
+    function isValidPasswordResetRequest(d) {
+      return d.keys().hasAll(['username', 'role', 'status', 'createdAt']) &&
+        d.keys().hasOnly(['username', 'role', 'contactInfo', 'note', 'status', 'createdAt', 'resolvedAt']) &&
+        isReqStr(d.username, 1, 80) &&
+        d.role in ['admin', 'teacher', 'parent'] &&
+        isOptStr(d, 'contactInfo', 120) &&
+        isOptStr(d, 'note', 400) &&
+        d.status in ['pending', 'resolved', 'dismissed'] &&
+        isReqStr(d.createdAt, 1, 64) &&
+        isOptStr(d, 'resolvedAt', 64);
+    }
+
+    function isValidClass(d) {
+      return d.keys().hasAll(['name', 'code', 'order', 'sections', 'subjects', 'isActive', 'createdAt', 'updatedAt']) &&
+        d.keys().hasOnly(['name', 'code', 'order', 'inChargeStaffId', 'sections', 'subjects', 'isActive', 'createdAt', 'updatedAt']) &&
+        isReqStr(d.name, 1, 80) &&
+        isReqStr(d.code, 1, 24) &&
+        d.order is number && d.order >= 0 && d.order <= 999 &&
+        isOptStr(d, 'inChargeStaffId', 128) &&
+        isBoundedList(d.sections, 20) &&
+        isBoundedList(d.subjects, 30) &&
+        d.isActive is bool &&
+        isReqStr(d.createdAt, 1, 64) &&
+        isReqStr(d.updatedAt, 1, 64);
+    }
+
+    function isValidSubject(d) {
+      return d.keys().hasAll(['name', 'code', 'maxMarksDefault', 'passingMarksDefault', 'isActive', 'createdAt']) &&
+        d.keys().hasOnly(['name', 'code', 'maxMarksDefault', 'passingMarksDefault', 'weightage', 'isActive', 'createdAt']) &&
+        isReqStr(d.name, 1, 80) &&
+        isReqStr(d.code, 1, 24) &&
+        d.maxMarksDefault is number && d.maxMarksDefault > 0 && d.maxMarksDefault <= 1000 &&
+        d.passingMarksDefault is number && d.passingMarksDefault >= 0 && d.passingMarksDefault <= d.maxMarksDefault &&
+        (!('weightage' in d) || (d.weightage is number && d.weightage >= 0 && d.weightage <= 100)) &&
+        d.isActive is bool &&
+        isReqStr(d.createdAt, 1, 64);
+    }
+
+    function isValidStaff(d) {
+      return d.keys().hasAll(['staffIdCode', 'employeeName', 'designation', 'employmentStatus', 'createdAt', 'updatedAt']) &&
+        d.keys().hasOnly([
+          'staffIdCode', 'employeeName', 'fatherName', 'designation', 'qualification',
+          'mobile', 'email', 'address', 'joiningDate', 'assignedClassIds',
+          'assignedSections', 'assignedSubjects', 'employmentStatus',
+          'photoAssetId', 'userAccountId', 'createdAt', 'updatedAt'
+        ]) &&
+        isReqStr(d.staffIdCode, 1, 40) &&
+        isReqStr(d.employeeName, 1, 120) &&
+        isOptStr(d, 'fatherName', 120) &&
+        isReqStr(d.designation, 1, 80) &&
+        isOptStr(d, 'qualification', 120) &&
+        isOptStr(d, 'mobile', 30) &&
+        isOptStr(d, 'email', 160) &&
+        isOptStr(d, 'address', 240) &&
+        isOptStr(d, 'joiningDate', 20) &&
+        (!('assignedClassIds' in d) || isBoundedList(d.assignedClassIds, 30)) &&
+        (!('assignedSections' in d) || isBoundedList(d.assignedSections, 30)) &&
+        (!('assignedSubjects' in d) || isBoundedList(d.assignedSubjects, 30)) &&
+        d.employmentStatus in ['active', 'inactive', 'on_leave', 'resigned'] &&
+        isOptStr(d, 'photoAssetId', 128) &&
+        isOptStr(d, 'userAccountId', 128) &&
+        isReqStr(d.createdAt, 1, 64) &&
+        isReqStr(d.updatedAt, 1, 64);
+    }
+
+    function isValidStudent(d) {
+      return d.keys().hasAll([
+          'registrationNo', 'studentName', 'fatherName', 'classId',
+          'section', 'gender', 'admissionNo', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        d.keys().hasOnly([
+          'registrationNo', 'studentName', 'fatherName', 'classId', 'className',
+          'section', 'gender', 'admissionNo', 'dateOfBirth', 'admissionDate',
+          'bFormNumber', 'parentMobile', 'address', 'photoAssetId',
+          'status', 'parentUserId', 'createdAt', 'updatedAt'
+        ]) &&
+        isReqStr(d.registrationNo, 1, 50) &&
+        isReqStr(d.studentName, 1, 120) &&
+        isReqStr(d.fatherName, 1, 120) &&
+        isReqStr(d.classId, 1, 128) &&
+        isOptStr(d, 'className', 80) &&
+        isReqStr(d.section, 1, 40) &&
+        d.gender in ['Male', 'Female', 'Other'] &&
+        isReqStr(d.admissionNo, 1, 50) &&
+        isOptStr(d, 'dateOfBirth', 20) &&
+        isOptStr(d, 'admissionDate', 20) &&
+        isOptStr(d, 'bFormNumber', 40) &&
+        isOptStr(d, 'parentMobile', 30) &&
+        isOptStr(d, 'address', 240) &&
+        isOptStr(d, 'photoAssetId', 128) &&
+        d.status in ['active', 'inactive', 'graduated', 'archived', 'transferred'] &&
+        isOptStr(d, 'parentUserId', 128) &&
+        isReqStr(d.createdAt, 1, 64) &&
+        isReqStr(d.updatedAt, 1, 64);
+    }
+
+    function isValidStudentAttendance(d) {
+      return d.keys().hasAll([
+          'date', 'month', 'studentId', 'classId', 'section',
+          'status', 'isLocked', 'createdAt', 'updatedAt'
+        ]) &&
+        d.keys().hasOnly([
+          'date', 'month', 'studentId', 'studentName', 'registrationNo',
+          'classId', 'section', 'status', 'remarks', 'markedBy',
+          'isLocked', 'createdAt', 'updatedAt'
+        ]) &&
+        isReqStr(d.date, 10, 12) &&
+        isReqStr(d.month, 7, 8) &&
+        isReqStr(d.studentId, 1, 128) &&
+        isOptStr(d, 'studentName', 120) &&
+        isOptStr(d, 'registrationNo', 50) &&
+        isReqStr(d.classId, 1, 128) &&
+        isReqStr(d.section, 1, 40) &&
+        d.status in ['present', 'absent', 'leave', 'late'] &&
+        isOptStr(d, 'remarks', 240) &&
+        isOptStr(d, 'markedBy', 120) &&
+        d.isLocked is bool &&
+        isReqStr(d.createdAt, 1, 64) &&
+        isReqStr(d.updatedAt, 1, 64);
+    }
+
+    function isValidStaffAttendance(d) {
+      return d.keys().hasAll(['date', 'month', 'staffId', 'status', 'isLocked', 'createdAt', 'updatedAt']) &&
+        d.keys().hasOnly([
+          'date', 'month', 'staffId', 'employeeName', 'staffIdCode',
+          'status', 'remarks', 'markedBy', 'isLocked', 'createdAt', 'updatedAt'
+        ]) &&
+        isReqStr(d.date, 10, 12) &&
+        isReqStr(d.month, 7, 8) &&
+        isReqStr(d.staffId, 1, 128) &&
+        isOptStr(d, 'employeeName', 120) &&
+        isOptStr(d, 'staffIdCode', 40) &&
+        d.status in ['present', 'absent', 'leave', 'late'] &&
+        isOptStr(d, 'remarks', 240) &&
+        isOptStr(d, 'markedBy', 120) &&
+        d.isLocked is bool &&
+        isReqStr(d.createdAt, 1, 64) &&
+        isReqStr(d.updatedAt, 1, 64);
+    }
+
+    function isValidExamination(d) {
+      return d.keys().hasAll([
+          'name', 'type', 'session', 'classIds', 'subjects',
+          'maxMarks', 'passingMarks', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        d.keys().hasOnly([
+          'name', 'type', 'examDate', 'session', 'classIds', 'sections',
+          'subjects', 'maxMarks', 'passingMarks', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isReqStr(d.name, 1, 120) &&
+        isReqStr(d.type, 1, 60) &&
+        isOptStr(d, 'examDate', 20) &&
+        isReqStr(d.session, 1, 40) &&
+        isBoundedList(d.classIds, 40) &&
+        (!('sections' in d) || isBoundedList(d.sections, 30)) &&
+        isBoundedList(d.subjects, 40) &&
+        d.maxMarks is number && d.maxMarks > 0 && d.maxMarks <= 1000 &&
+        d.passingMarks is number && d.passingMarks >= 0 && d.passingMarks <= d.maxMarks &&
+        d.status in ['draft', 'open', 'submitted', 'approved', 'locked'] &&
+        isReqStr(d.createdAt, 1, 64) &&
+        isReqStr(d.updatedAt, 1, 64);
+    }
+
+    function isValidMark(d) {
+      return d.keys().hasAll([
+          'examId', 'studentId', 'classId', 'subject', 'maxMarks',
+          'passingMarks', 'obtainedMarks', 'isAbsent', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        d.keys().hasOnly([
+          'examId', 'studentId', 'studentName', 'registrationNo',
+          'classId', 'section', 'subject', 'maxMarks', 'passingMarks',
+          'obtainedMarks', 'isAbsent', 'remarks', 'enteredBy', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isReqStr(d.examId, 1, 128) &&
+        isReqStr(d.studentId, 1, 128) &&
+        isOptStr(d, 'studentName', 120) &&
+        isOptStr(d, 'registrationNo', 50) &&
+        isReqStr(d.classId, 1, 128) &&
+        isOptStr(d, 'section', 40) &&
+        isReqStr(d.subject, 1, 80) &&
+        d.maxMarks is number && d.maxMarks > 0 && d.maxMarks <= 1000 &&
+        d.passingMarks is number && d.passingMarks >= 0 && d.passingMarks <= d.maxMarks &&
+        d.obtainedMarks is number && d.obtainedMarks >= 0 && d.obtainedMarks <= d.maxMarks &&
+        d.isAbsent is bool &&
+        isOptStr(d, 'remarks', 240) &&
+        isOptStr(d, 'enteredBy', 120) &&
+        d.status in ['draft', 'submitted', 'approved', 'locked'] &&
+        isReqStr(d.createdAt, 1, 64) &&
+        isReqStr(d.updatedAt, 1, 64);
+    }
+
+    function isValidResultRemark(d) {
+      return d.keys().hasAll(['examId', 'studentId', 'teacherRemarks', 'updatedAt']) &&
+        d.keys().hasOnly(['examId', 'studentId', 'teacherRemarks', 'inChargeName', 'updatedBy', 'updatedAt']) &&
+        isReqStr(d.examId, 1, 128) &&
+        isReqStr(d.studentId, 1, 128) &&
+        isStr(d.teacherRemarks, 500) &&
+        isOptStr(d, 'inChargeName', 120) &&
+        isOptStr(d, 'updatedBy', 120) &&
+        isReqStr(d.updatedAt, 1, 64);
+    }
+
+    function isValidDiaryEntry(d) {
+      return d.keys().hasAll(['date', 'classId', 'subject', 'title', 'createdAt', 'updatedAt']) &&
+        d.keys().hasOnly([
+          'date', 'classId', 'className', 'section', 'subject', 'teacherId',
+          'teacherName', 'title', 'homeworkDetails', 'classworkDetails',
+          'instructions', 'testAnnouncement', 'submissionDate',
+          'teacherRemarks', 'attachmentName', 'attachmentData',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isReqStr(d.date, 10, 12) &&
+        isReqStr(d.classId, 1, 128) &&
+        isOptStr(d, 'className', 80) &&
+        isOptStr(d, 'section', 40) &&
+        isReqStr(d.subject, 1, 80) &&
+        isOptStr(d, 'teacherId', 128) &&
+        isOptStr(d, 'teacherName', 120) &&
+        isReqStr(d.title, 1, 160) &&
+        isOptStr(d, 'homeworkDetails', 2000) &&
+        isOptStr(d, 'classworkDetails', 2000) &&
+        isOptStr(d, 'instructions', 1000) &&
+        isOptStr(d, 'testAnnouncement', 500) &&
+        isOptStr(d, 'submissionDate', 20) &&
+        isOptStr(d, 'teacherRemarks', 500) &&
+        isOptStr(d, 'attachmentName', 160) &&
+        isOptStr(d, 'attachmentData', 500000) &&
+        isReqStr(d.createdAt, 1, 64) &&
+        isReqStr(d.updatedAt, 1, 64);
+    }
+
+    function isValidAnnouncement(d) {
+      return d.keys().hasAll(['title', 'category', 'body', 'audience', 'isPinned', 'createdAt', 'updatedAt']) &&
+        d.keys().hasOnly([
+          'title', 'category', 'body', 'audience', 'targetClassId',
+          'targetDate', 'isPinned', 'authorName', 'authorRole',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isReqStr(d.title, 1, 160) &&
+        d.category in ['Holiday', 'General', 'Examination', 'Parent Meeting', 'Event', 'Emergency'] &&
+        isReqStr(d.body, 1, 3000) &&
+        d.audience in ['all', 'teachers', 'parents', 'class'] &&
+        isOptStr(d, 'targetClassId', 128) &&
+        isOptStr(d, 'targetDate', 20) &&
+        d.isPinned is bool &&
+        isOptStr(d, 'authorName', 120) &&
+        isOptStr(d, 'authorRole', 40) &&
+        isReqStr(d.createdAt, 1, 64) &&
+        isReqStr(d.updatedAt, 1, 64);
+    }
+
+    function isValidTimetableSlot(d) {
+      return d.keys().hasAll(['classId', 'dayOfWeek', 'periodNumber', 'subject', 'createdAt']) &&
+        d.keys().hasOnly([
+          'classId', 'className', 'section', 'dayOfWeek', 'periodNumber',
+          'startTime', 'endTime', 'subject', 'staffId', 'staffName',
+          'room', 'createdAt'
+        ]) &&
+        isReqStr(d.classId, 1, 128) &&
+        isOptStr(d, 'className', 80) &&
+        isOptStr(d, 'section', 40) &&
+        d.dayOfWeek in ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] &&
+        d.periodNumber is number && d.periodNumber >= 1 && d.periodNumber <= 12 &&
+        isOptStr(d, 'startTime', 16) &&
+        isOptStr(d, 'endTime', 16) &&
+        isReqStr(d.subject, 1, 80) &&
+        isOptStr(d, 'staffId', 128) &&
+        isOptStr(d, 'staffName', 120) &&
+        isOptStr(d, 'room', 40) &&
+        isReqStr(d.createdAt, 1, 64);
+    }
+
+    function isValidAuditLog(d) {
+      return d.keys().hasAll(['action', 'module', 'severity', 'actorName', 'actorRole', 'details', 'createdAt']) &&
+        d.keys().hasOnly(['action', 'module', 'severity', 'actorName', 'actorRole', 'details', 'createdAt']) &&
+        isReqStr(d.action, 1, 100) &&
+        isReqStr(d.module, 1, 80) &&
+        d.severity in ['info', 'warning', 'error'] &&
+        isReqStr(d.actorName, 1, 120) &&
+        isReqStr(d.actorRole, 1, 40) &&
+        isReqStr(d.details, 1, 1000) &&
+        isReqStr(d.createdAt, 1, 64);
+    }
+
+    // ---- Collection Rules ----
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isVerified() && (uid == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isAdmin() && isValidAdmin(incoming());
+      allow update: if false;
+      allow delete: if isValidId(uid) && isAdminEmail();
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && isErpMember();
+      allow list: if isErpMember();
+      allow create: if isValidId(settingId) && isErpMember() && isValidSettings(incoming());
+      allow update: if isValidId(settingId) && isErpMember() && isValidSettings(incoming());
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    match /media_assets/{assetId} {
+      allow get: if isValidId(assetId) && isErpMember();
+      allow list: if isErpMember();
+      allow create: if isValidId(assetId) && isErpMember() && isValidMediaAsset(incoming());
+      allow update: if isValidId(assetId) && isErpMember() && isValidMediaAsset(incoming());
+      allow delete: if isValidId(assetId) && isErpMember();
+    }
+
+    match /erp_users/{userId} {
+      allow get: if isValidId(userId) && isErpMember();
+      allow list: if isErpMember();
+      allow create: if isValidId(userId) && isErpMember() && isValidErpUser(incoming());
+      allow update: if isValidId(userId) && isErpMember() && isValidErpUser(incoming());
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /password_reset_requests/{reqId} {
+      allow get: if isValidId(reqId) && isErpMember();
+      allow list: if isErpMember();
+      allow create: if isValidId(reqId) && isErpMember() && isValidPasswordResetRequest(incoming()) && incoming().status == 'pending';
+      allow update: if isValidId(reqId) && isErpMember() && isValidPasswordResetRequest(incoming());
+      allow delete: if isValidId(reqId) && isAdmin();
+    }
+
+    match /classes/{classId} {
+      allow get: if isValidId(classId) && isErpMember();
+      allow list: if isErpMember();
+      allow create: if isValidId(classId) && isErpMember() && isValidClass(incoming());
+      allow update: if isValidId(classId) && isErpMember() && isValidClass(incoming());
+      allow delete: if isValidId(classId) && isErpMember();
+    }
+
+    match /subjects/{subjectId} {
+      allow get: if isValidId(subjectId) && isErpMember();
+      allow list: if isErpMember();
+      allow create: if isValidId(subjectId) && isErpMember() && isValidSubject(incoming());
+      allow update: if isValidId(subjectId) && isErpMember() && isValidSubject(incoming());
+      allow delete: if isValidId(subjectId) && isErpMember();
+    }
+
+    match /staff/{staffId} {
+      allow get: if isValidId(staffId) && isErpMember();
+      allow list: if isErpMember();
+      allow create: if isValidId(staffId) && isErpMember() && isValidStaff(incoming());
+      allow update: if isValidId(staffId) && isErpMember() && isValidStaff(incoming());
+      allow delete: if isValidId(staffId) && isErpMember();
+    }
+
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && isErpMember();
+      allow list: if isErpMember();
+      allow create: if isValidId(studentId) && isErpMember() && isValidStudent(incoming());
+      allow update: if isValidId(studentId) && isErpMember() && isValidStudent(incoming());
+      allow delete: if isValidId(studentId) && isErpMember();
+    }
+
+    match /student_attendance/{recordId} {
+      allow get: if isValidId(recordId) && isErpMember();
+      allow list: if isErpMember();
+      allow create: if isValidId(recordId) && isErpMember() && isValidStudentAttendance(incoming());
+      allow update: if isValidId(recordId) && isErpMember() && isValidStudentAttendance(incoming());
+      allow delete: if isValidId(recordId) && isErpMember();
+    }
+
+    match /staff_attendance/{recordId} {
+      allow get: if isValidId(recordId) && isErpMember();
+      allow list: if isErpMember();
+      allow create: if isValidId(recordId) && isErpMember() && isValidStaffAttendance(incoming());
+      allow update: if isValidId(recordId) && isErpMember() && isValidStaffAttendance(incoming());
+      allow delete: if isValidId(recordId) && isErpMember();
+    }
+
+    match /examinations/{examId} {
+      allow get: if isValidId(examId) && isErpMember();
+      allow list: if isErpMember();
+      allow create: if isValidId(examId) && isErpMember() && isValidExamination(incoming());
+      allow update: if isValidId(examId) && isErpMember() && isValidExamination(incoming());
+      allow delete: if isValidId(examId) && isErpMember();
+    }
+
+    match /marks/{markId} {
+      allow get: if isValidId(markId) && isErpMember();
+      allow list: if isErpMember();
+      allow create: if isValidId(markId) && isErpMember() && isValidMark(incoming());
+      allow update: if isValidId(markId) && isErpMember() && isValidMark(incoming());
+      allow delete: if isValidId(markId) && isErpMember();
+    }
+
+    match /result_remarks/{remarkId} {
+      allow get: if isValidId(remarkId) && isErpMember();
+      allow list: if isErpMember();
+      allow create: if isValidId(remarkId) && isErpMember() && isValidResultRemark(incoming());
+      allow update: if isValidId(remarkId) && isErpMember() && isValidResultRemark(incoming());
+      allow delete: if isValidId(remarkId) && isErpMember();
+    }
+
+    match /diary_entries/{entryId} {
+      allow get: if isValidId(entryId) && isErpMember();
+      allow list: if isErpMember();
+      allow create: if isValidId(entryId) && isErpMember() && isValidDiaryEntry(incoming());
+      allow update: if isValidId(entryId) && isErpMember() && isValidDiaryEntry(incoming());
+      allow delete: if isValidId(entryId) && isErpMember();
+    }
+
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && isErpMember();
+      allow list: if isErpMember();
+      allow create: if isValidId(announcementId) && isErpMember() && isValidAnnouncement(incoming());
+      allow update: if isValidId(announcementId) && isErpMember() && isValidAnnouncement(incoming());
+      allow delete: if isValidId(announcementId) && isErpMember();
+    }
+
+    match /timetables/{slotId} {
+      allow get: if isValidId(slotId) && isErpMember();
+      allow list: if isErpMember();
+      allow create: if isValidId(slotId) && isErpMember() && isValidTimetableSlot(incoming());
+      allow update: if isValidId(slotId) && isErpMember() && isValidTimetableSlot(incoming());
+      allow delete: if isValidId(slotId) && isErpMember();
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isErpMember();
+      allow list: if isErpMember();
+      allow create: if isValidId(logId) && isErpMember() && isValidAuditLog(incoming());
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

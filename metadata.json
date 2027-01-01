@@ -1,0 +1,6 @@
+{
+  "name": "Nawaz Sharif School Of Eminence Pindi Bhattian Girls Campus",
+  "description": "Centralized cloud-synchronized School Management System (ERP) for Nawaz Sharif School Of Eminence Pindi Bhattian Girls Campus with Admin, Staff/Teacher, and Parent portals, attendance, exams, A4 PDF result cards, student diary, announcements, timetable, and Excel import/export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
