@@ -12,7 +12,7 @@ import {
   X,
   KeyRound,
 } from 'lucide-react';
-import type { User } from 'firebase/auth';
+import type { singInWithEmailAndPassword,User } from 'firebase/auth';
 import {
   DEFAULT_CAMPUS_BANNER_URL,
   DEFAULT_SCHOOL_LOGO_URL,
@@ -96,7 +96,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
     }
     setSubmitting(true);
     try {
-      await onPortalLogin({
+      await signInWithEmailAndPassword(auth, username.trim(), password);۔({
         role: selectedRole,
         username: username.trim(),
         password,
