@@ -484,6 +484,30 @@ export const LoginView: React.FC<LoginViewProps> = ({
           </div>
         </div>
       )}
+                  معذرت، یہ رہا آپ کا مکمل کوڈ جو تمام پرانی API کالز ہٹا کر فائر بیس کے مطابق ترتیب دیا گیا ہے۔
+import type { UserRole } from '../types';
+import { signInWithEmailAndPassword, type User } from 'firebase/auth';
+import { auth } from '../lib/firebase';
+
+let inMemorySessionToken: string | null = null;
+
+export function setSessionToken(token: string | null): void {
+  inMemorySessionToken = token;
+}
+
+export function getSessionToken(): string | null {
+  return inMemorySessionToken;
+}
+
+export async function loginWithEmailAndPassword(params: {
+  username: string;
+  password: string;
+}): Promise<{ user: User }> {
+  const userCredential = await signInWithEmailAndPassword(auth, params.username, params.password);
+
+  // Token generation is handled by Firebase Auth directly
+  return { user: userCredential.user };
+}
     </div>
   );
 };
