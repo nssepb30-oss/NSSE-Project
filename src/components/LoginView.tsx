@@ -12,7 +12,8 @@ import {
   X,
   KeyRound,
 } from 'lucide-react';
-import type { singInWithEmailAndPassword,User } from 'firebase/auth';
+import { signInWithEmailAndPassword, type User } from 'firebase/auth';
+import { auth } from '../lib/firebase';
 import {
   DEFAULT_CAMPUS_BANNER_URL,
   DEFAULT_SCHOOL_LOGO_URL,
@@ -96,11 +97,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
     }
     setSubmitting(true);
     try {
-      await signInWithEmailAndPassword(auth, username.trim(), password);۔({
-        role: selectedRole,
-        username: username.trim(),
-        password,
-      });
+      await signInWithEmailAndPassword(auth, username.trim(), password);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Invalid username or password.');
     } finally {
@@ -462,30 +459,4 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   rows={2}
                   value={fpNote}
                   onChange={(e) => setFpNote(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                  placeholder="Student name or staff ID for verification"
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setForgotOpen(false)}
-                  className="px-4 py-2 rounded-lg text-sm font-medium bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={fpBusy}
-                  className="px-4 py-2 rounded-lg text-sm font-medium bg-emerald-700 text-white hover:bg-emerald-800 cursor-pointer disabled:opacity-60"
-                >
-                  {fpBusy ? 'Submitting...' : 'Submit Request'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm resize-none"
